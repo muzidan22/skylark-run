@@ -4,9 +4,9 @@
 //
 // ?seed=N fixes the island layout. ?shot=start|play|end (with &seed=N) stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
-import { BEST_KEY, GAME_NAME, LIVES, PLANE, STEP } from './config.js';
+import { BEST_KEY, GAME_NAME, LIVES, MISSIONS, PLANE, STEP } from './config.js';
 import { createWorld, createRandom, EVENT_CRASH, EVENT_FUEL_LOW, EVENT_LANDED, EVENT_MISSED, EVENT_OVER, EVENT_RING } from './world.js';
-import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
+import { ACTION_CONFIRM, ACTION_MISSION_DAY, ACTION_MISSION_NIGHT, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { stageShot } from './shots.js';
@@ -49,6 +49,7 @@ function runShot(name) {
     ringIndex: world.state.ringIndex, ringsCleared: world.state.ringsCleared,
     alt: world.state.plane.alt, speed: world.state.plane.speed,
     x: world.state.plane.x, z: world.state.plane.z, fuel: world.state.plane.fuel,
+    mission: world.state.mission, ringsTotal: world.state.rings.length,
   };
   let painted = 0;
   function paint() {
@@ -66,18 +67,27 @@ function runGame() {
   let best = readBest();
   let accumulator = 0;
   let last = performance.now();
+  let selectedMission = 'day';
 
   // Screen readers (and anyone watching the page's text) hear the screen changes and each event.
   function announce(message) {
     status.textContent = message;
   }
 
+  function pickMission(missionId) {
+    if (MISSIONS[missionId] && missionId !== selectedMission) {
+      selectedMission = missionId;
+      world.setMission(missionId);
+      announce(`${MISSIONS[missionId].name} selected. ${MISSIONS[missionId].goal}`);
+    }
+  }
+
   function startGame() {
     sound.unlock();
-    world.reset();
+    world.setMission(selectedMission);
     accumulator = 0;
     screen = SCREEN_PLAY;
-    announce(`Playing ${GAME_NAME}. ${LIVES} lives.`);
+    announce(`Playing ${GAME_NAME}, ${MISSIONS[selectedMission].name}. ${LIVES} lives.`);
   }
 
   function endGame() {
@@ -86,9 +96,10 @@ function runGame() {
       best = world.state.score;
       saveBest(best);
     }
-    announce(world.state.landed
-      ? `Sortie complete. Score ${world.state.score}. Best ${best}.`
-      : `Game over. Score ${world.state.score}. Best ${best}.`);
+    const done = world.state.landed
+      ? (world.state.mission === 'night' ? 'Mail delivered.' : 'Sortie complete.')
+      : 'Game over.';
+    announce(`${done} Score ${world.state.score}. Best ${best}.`);
   }
 
   function handleActions() {
@@ -96,6 +107,10 @@ function runGame() {
     if (actions & ACTION_MUTE) {
       const muted = sound.toggleMute();
       announce(muted ? 'Sound off.' : 'Sound on.');
+    }
+    if (screen === SCREEN_TITLE) {
+      if (actions & ACTION_MISSION_DAY) pickMission('day');
+      else if (actions & ACTION_MISSION_NIGHT) pickMission('night');
     }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
@@ -156,7 +171,7 @@ function runGame() {
     }
   });
 
-  announce(`${GAME_NAME}. Press Space or click to start.`);
+  announce(`${GAME_NAME}. Two missions: Day Sortie and Night Mail. Pick one with 1, 2 or the arrow keys, then press Space or click to start.`);
   requestAnimationFrame(frame);
 }
 

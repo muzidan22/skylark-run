@@ -4,11 +4,14 @@
 // lost and never counted twice.
 //
 // Controls: Arrow Up/Down pitch, Arrow Left/Right bank and turn, W/S or
-// Shift/Ctrl throttle, Space or click to start, P or Esc to pause, M to mute.
+// Shift/Ctrl throttle, Space or click to start, P or Esc to pause, M to mute,
+// 1/2 or ←/→ on the title screen to pick a mission.
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_MUTE = 4;
+export const ACTION_MISSION_DAY = 8;
+export const ACTION_MISSION_NIGHT = 16;
 
 const PITCH_UP = new Set(['ArrowUp']);
 const PITCH_DOWN = new Set(['ArrowDown']);
@@ -19,6 +22,8 @@ const THROTTLE_DOWN = new Set(['KeyS', 'ControlLeft', 'ControlRight']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 const MUTE = new Set(['KeyM']);
+const MISSION_DAY = new Set(['Digit1', 'Numpad1', 'ArrowLeft']);
+const MISSION_NIGHT = new Set(['Digit2', 'Numpad2', 'ArrowRight']);
 
 export function createInput(target) {
   let pitchUp = false;
@@ -30,6 +35,14 @@ export function createInput(target) {
   let actions = 0;
 
   window.addEventListener('keydown', (event) => {
+    // Mission choice (1/2 or ←/→) is one-shot and independent of the held
+    // flight keys, so it is checked first: an arrow still banks the plane
+    // when the game is running, and only the title screen reads the choice.
+    if (MISSION_DAY.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_MISSION_DAY;
+    } else if (MISSION_NIGHT.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_MISSION_NIGHT;
+    }
     if (PITCH_UP.has(event.code)) pitchUp = true;
     else if (PITCH_DOWN.has(event.code)) pitchDown = true;
     else if (BANK_LEFT.has(event.code)) bankLeft = true;

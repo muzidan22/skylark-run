@@ -1,8 +1,13 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real
-// rules forward from a fresh world for a fixed number of steps, steered by a
+// The screenshot scenes behind ?shot=.... Each one plays the real rules
+// forward from a fresh world for a fixed number of steps, steered by a
 // simple autopilot (bank toward the next ring or the runway, pitch toward its
 // altitude, throttle to hold speed), so the frame is what a short game really
 // looks like and the same seed always gives the same frame.
+//
+// Scenes: start (title, day), play (day sortie in flight), end (day sortie
+// flown to a landing), night (Night Mail in flight — the cover), night-land
+// (Night Mail on final approach to the lit runway), night-end (Night Mail
+// flown to a landing).
 import { STEP } from './config.js';
 import { EVENT_LANDED, EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
@@ -45,15 +50,24 @@ export function autopilot(state, world) {
     let throttle = 0.7;
     if (!pastStrip) {
       // Final segment: aim at a near point on the centreline so a lateral
-      // offset actually steers the nose back, and hold a constant sink rate
-      // to the ground instead of flaring early on a proportional error.
+      // offset actually steers the nose back. The descent is flown to the
+      // middle of the strip (z 7200), not to the threshold: at a 65 kt
+      // approach the plane covers a lot of ground while it sinks, so a
+      // proportional altitude error leaves it high over the strip and it
+      // overshoots into a go-around loop. The glidepath sink below puts it
+      // on the strip on the first try; the flare is steep enough (-8) that
+      // the touchdown still happens inside the strip at this speed.
       const final = plane.z > 6400;
       aim = { x: 0, z: plane.z + (final ? 300 : 2000) };
-      wantAlt = final ? 4 : clamp((6900 - plane.z) * 0.10, 4, 170);
-      throttle = plane.z < 6200 ? 0.2 : 0.28;
-      const wantSink = final
-        ? (plane.alt > 10 ? -13 : -4)
-        : clamp((wantAlt - plane.alt) * 0.22, -20, 12);
+      throttle = plane.z < 6200 ? 0.35 : 0.5;
+      let wantSink;
+      if (final) {
+        wantSink = plane.alt > 10 ? -16 : -8;
+      } else {
+        const distToStrip = 7200 - plane.z;
+        const timeToStrip = Math.max(distToStrip, 60) / Math.max(plane.speed, 40);
+        wantSink = clamp(-plane.alt / timeToStrip, -25, -3);
+      }
       const dx = aim.x - plane.x;
       const dz = aim.z - plane.z;
       const wantHeading = Math.atan2(dx, dz);
@@ -103,25 +117,42 @@ export function autopilot(state, world) {
 }
 
 /**
- * Set `world` to the named scene (start, play or end; any other name is start)
- * and return the screen to draw over it and the best score to show.
+ * Set `world` to the named scene and return the screen to draw over it and
+ * the best score to show. Night scenes switch the world to the Night Mail
+ * mission first, so the rings, the goal and the light all change with it.
  */
 export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
+  const night = name === 'night' || name === 'night-land' || name === 'night-end';
+  world.setMission(night ? 'night' : 'day');
+  if (name === 'start') {
     for (let i = 0; i < START_SECONDS / STEP; i += 1) world.step(STEP, { pitch: 0, bank: 0, throttle: 0 }, true);
     return { screen: SCREEN_TITLE, best: 0 };
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
+  if (name === 'play' || name === 'night') {
+    for (let i = 0; i < PLAY_SECONDS / STEP; i += 1) {
+      world.step(STEP, autopilot(world.state, world), false);
+    }
+    return { screen: SCREEN_PLAY, best: world.state.score };
+  }
+  if (name === 'night-land') {
+    // Fly the night mission until the plane is on final approach to the lit
+    // strip: low, slow, runway ahead — the landing shot.
+    for (let i = 0; i < END_LIMIT_SECONDS / STEP; i += 1) {
+      const events = world.step(STEP, autopilot(world.state, world), false);
+      if (events & EVENT_OVER) break;
+      if (world.state.phase === 'land' && world.state.plane.z >= 6700 && world.state.plane.alt < 130) break;
+    }
+    return { screen: SCREEN_PLAY, best: world.state.score };
+  }
+  // 'end' or 'night-end': fly the whole mission to a landing (or out of lives).
   let landed = false;
-  for (let i = 0; i < limit / STEP; i += 1) {
+  for (let i = 0; i < END_LIMIT_SECONDS / STEP; i += 1) {
     const events = world.step(STEP, autopilot(world.state, world), false);
     if (events & EVENT_LANDED) {
       landed = true;
       break;
     }
     if (events & EVENT_OVER) break;
-    if (name === 'play' && i >= PLAY_SECONDS / STEP) break;
   }
   const over = world.state.lives === 0 || landed;
   return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };

@@ -3,7 +3,7 @@
 // and lives. step() advances one fixed step and returns what happened as bit
 // flags, so the caller can react without the world knowing about screens or
 // sound. Nothing here allocates after createWorld returns.
-import { LANDING_POINTS, LIVES, PLANE, RING_POINTS, RINGS, RUNWAYS, RUNWAY_HALF_WIDTH } from './config.js';
+import { LANDING_POINTS, LIVES, MISSIONS, PLANE, RING_POINTS, RUNWAYS, RUNWAY_HALF_WIDTH } from './config.js';
 
 export const EVENT_RING = 1;
 export const EVENT_CRASH = 2;
@@ -34,9 +34,13 @@ function wrapAngle(angle) {
   return angle;
 }
 
-/** The river winds across the island; its centre line at a given z. */
+/** The river winds across the island; its centre line at a given z. Past
+ * z 5800 it bends east, clear of the South Strip approach: v1 let it cross
+ * the centreline near z 6300, right where a landing pilot lines up. */
 export function riverCentre(z) {
-  return 140 * Math.sin(z * 0.0035) + 60 * Math.sin(z * 0.0013 + 1.2);
+  const base = 140 * Math.sin(z * 0.0035) + 60 * Math.sin(z * 0.0013 + 1.2);
+  const t = clamp((z - 5800) / 900, 0, 1);
+  return base + 190 * t * t * (3 - 2 * t);
 }
 
 /** How flat the ground is forced near a runway: 1 on the strip, 0 far away. */
@@ -86,14 +90,26 @@ export function createWorld(random) {
       height: 18 + random() * 42,
     });
   }
-  const rings = RINGS.map((ring) => ({ ...ring, passed: false, missed: false }));
+  const rings = [];
   const state = {
     plane, buildings, rings,
+    mission: 'day',
     score: 0, lives: LIVES, elapsed: 0,
     phase: 'rings', ringIndex: 0, ringsCleared: 0,
     message: '', messageTimer: 0, landed: false, crashed: false,
     fuelWarned: false, verticalSpeed: 0,
   };
+
+  /** Switch mission (day sortie or night mail) and reset the sortie. The
+   * ring set belongs to the mission, so the route, the count and the goal
+   * all change with it. */
+  function setMission(missionId) {
+    const mission = MISSIONS[missionId] || MISSIONS.day;
+    state.mission = mission.id;
+    rings.length = 0;
+    for (const ring of mission.rings) rings.push({ ...ring, passed: false, missed: false });
+    reset();
+  }
 
   function reset() {
     plane.x = 0;
@@ -226,18 +242,18 @@ export function createWorld(random) {
           state.ringsCleared += 1;
           state.score += RING_POINTS;
           events |= EVENT_RING;
-          say(`Ring ${state.ringIndex + 1} of ${RINGS.length} — +${RING_POINTS}`, 2.5);
+          say(`Ring ${state.ringIndex + 1} of ${rings.length} — +${RING_POINTS}`, 2.5);
           state.ringIndex += 1;
-          if (state.ringIndex >= RINGS.length) {
+          if (state.ringIndex >= rings.length) {
             state.phase = 'land';
-            say('All rings clear — land on South Strip', 4);
+            say(state.mission === 'night' ? 'Mail run done — land on the lit South Strip' : 'All rings clear — land on South Strip', 4);
           }
         } else if (plane.z > ring.z + 90) {
           ring.missed = true;
           events |= EVENT_MISSED;
           say(`Ring ${state.ringIndex + 1} missed — keep flying`, 2.5);
           state.ringIndex += 1;
-          if (state.ringIndex >= RINGS.length) {
+          if (state.ringIndex >= rings.length) {
             state.phase = 'land';
             say('Rings done — land on South Strip', 4);
           }
@@ -261,7 +277,7 @@ export function createWorld(random) {
         state.landed = true;
         state.score += LANDING_POINTS + Math.round(plane.fuel) * 5;
         events |= EVENT_LANDED;
-        say('TOUCHDOWN — sortie complete', 5);
+        say(state.mission === 'night' ? 'TOUCHDOWN — mail delivered' : 'TOUCHDOWN — sortie complete', 5);
       } else {
         state.crashed = true;
         state.lives -= 1;
@@ -280,5 +296,6 @@ export function createWorld(random) {
   }
 
   reset();
-  return { state, reset, step, currentTarget, terrainHeight };
+  setMission('day');
+  return { state, reset, step, currentTarget, terrainHeight, setMission };
 }
