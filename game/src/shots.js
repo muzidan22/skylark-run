@@ -14,6 +14,13 @@ import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 3;
 const PLAY_SECONDS = 16;
+// The night shot is staged earlier than the day one: at 16 s the plane is
+// only ~236 m from ring R3, so the ring fills the frame and hides the
+// terrain. At 12 s it has just passed R2 — the green ring fills the frame
+// edges and the "Ring 2 of 6" message is still up. At 15 s the plane is
+// ~285 m out, settled on course, the message has expired and R2 is behind
+// the camera. Shot timing only; the mission itself is unchanged.
+const NIGHT_SECONDS = 15;
 const END_LIMIT_SECONDS = 150;
 
 function clamp(value, low, high) {
@@ -129,7 +136,8 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: 0 };
   }
   if (name === 'play' || name === 'night') {
-    for (let i = 0; i < PLAY_SECONDS / STEP; i += 1) {
+    const seconds = name === 'night' ? NIGHT_SECONDS : PLAY_SECONDS;
+    for (let i = 0; i < seconds / STEP; i += 1) {
       world.step(STEP, autopilot(world.state, world), false);
     }
     return { screen: SCREEN_PLAY, best: world.state.score };

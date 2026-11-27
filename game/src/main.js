@@ -9,6 +9,7 @@ import { createWorld, createRandom, EVENT_CRASH, EVENT_FUEL_LOW, EVENT_LANDED, E
 import { ACTION_CONFIRM, ACTION_MISSION_DAY, ACTION_MISSION_NIGHT, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+import { createScene3d } from './scene3d.js';
 import { stageShot } from './shots.js';
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
@@ -20,9 +21,19 @@ const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() * 4294967296);
 
 const canvas = document.getElementById('game');
+const glCanvas = document.getElementById('gl');
 const status = document.getElementById('status');
 const world = createWorld(createRandom(seed));
 const renderer = createRenderer(canvas);
+let scene3d = null;
+try {
+  scene3d = createScene3d(glCanvas);
+} catch (error) {
+  // Without WebGL there is no 3D scene; the HUD still draws and the game
+  // still runs, so the failure is visible instead of silent.
+  window.__webglError = String(error && error.message ? error.message : error);
+  status.textContent = '3D unavailable in this browser.';
+}
 const sound = createSound();
 
 function readBest() {
@@ -53,7 +64,8 @@ function runShot(name) {
   };
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, scene.best);
+    if (scene3d) scene3d.draw(world.state, scene.screen);
+    renderer.draw(world.state, scene.screen, scene.best, scene3d);
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -160,7 +172,8 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, best);
+    if (scene3d) scene3d.draw(world.state, screen);
+    renderer.draw(world.state, screen, best, scene3d);
   }
 
   // Leaving the tab pauses a running game rather than letting the plane fly on unseen.

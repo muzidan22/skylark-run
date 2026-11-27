@@ -125,6 +125,14 @@ export const PALETTE = {
   aircraftTop: '#e8eef4',
   aircraftBelly: '#c25a3a',
   aircraftTrim: '#2f6fb8',
+  /** LIGH-X1 fighter colours (v3): slate-blue airframe, orange accents,
+   * teal canopy glass. The HUD's neon cyan, from the same board. */
+  fighterTop: '#93a7ba',
+  fighterDark: '#4c5e70',
+  fighterOrange: '#ff8c2e',
+  canopyGlass: '#35b6d9',
+  hudCyan: '#2ee6d2',
+  hudCyanDim: 'rgba(46, 230, 210, 0.45)',
 };
 
 /** Night Mail's palette: the same keys, darkened, so the night scene is the
@@ -164,6 +172,12 @@ export const NIGHT_PALETTE = {
   aircraftTop: '#c8d2dc',
   aircraftBelly: '#a34a30',
   aircraftTrim: '#3a6ea8',
+  fighterTop: '#7c8a99',
+  fighterDark: '#39434f',
+  fighterOrange: '#ff8c2e',
+  canopyGlass: '#2fa8c8',
+  hudCyan: '#2ee6d2',
+  hudCyanDim: 'rgba(46, 230, 210, 0.45)',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
