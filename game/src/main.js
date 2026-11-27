@@ -5,8 +5,8 @@
 // ?seed=N fixes the island layout. ?shot=start|play|end (with &seed=N) stages that scene
 // instead of running the loop, paints it twice and sets window.__shotReady for a screenshot.
 import { BEST_KEY, GAME_NAME, LIVES, MISSIONS, PLANE, STEP } from './config.js';
-import { createWorld, createRandom, EVENT_CRASH, EVENT_FUEL_LOW, EVENT_LANDED, EVENT_MISSED, EVENT_OVER, EVENT_RING } from './world.js';
-import { ACTION_CONFIRM, ACTION_MISSION_DAY, ACTION_MISSION_NIGHT, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
+import { createWorld, createRandom, EVENT_CRASH, EVENT_FINISHED, EVENT_FUEL_LOW, EVENT_LANDED, EVENT_MISSED, EVENT_OVER, EVENT_RING } from './world.js';
+import { ACTION_CONFIRM, ACTION_MISSION_DAY, ACTION_MISSION_NIGHT, ACTION_MISSION_NEXT, ACTION_MISSION_PREV, ACTION_MISSION_RACE, ACTION_MUTE, ACTION_PAUSE, createInput } from './input.js';
 import { createSound } from './sound.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { createScene3d } from './scene3d.js';
@@ -61,6 +61,8 @@ function runShot(name) {
     alt: world.state.plane.alt, speed: world.state.plane.speed,
     x: world.state.plane.x, z: world.state.plane.z, fuel: world.state.plane.fuel,
     mission: world.state.mission, ringsTotal: world.state.rings.length,
+    timeLeft: world.state.timeLeft, finished: world.state.finished,
+    timeBonus: world.state.timeBonus, elapsed: world.state.elapsed,
   };
   let painted = 0;
   function paint() {
@@ -108,9 +110,11 @@ function runGame() {
       best = world.state.score;
       saveBest(best);
     }
-    const done = world.state.landed
-      ? (world.state.mission === 'night' ? 'Mail delivered.' : 'Sortie complete.')
-      : 'Game over.';
+    const done = world.state.finished
+      ? 'Race complete.'
+      : world.state.landed
+        ? (world.state.mission === 'night' ? 'Mail delivered.' : 'Sortie complete.')
+        : 'Game over.';
     announce(`${done} Score ${world.state.score}. Best ${best}.`);
   }
 
@@ -123,6 +127,14 @@ function runGame() {
     if (screen === SCREEN_TITLE) {
       if (actions & ACTION_MISSION_DAY) pickMission('day');
       else if (actions & ACTION_MISSION_NIGHT) pickMission('night');
+      else if (actions & ACTION_MISSION_RACE) pickMission('race');
+      else if (actions & ACTION_MISSION_PREV) {
+        const order = ['day', 'night', 'race'];
+        pickMission(order[(order.indexOf(selectedMission) + order.length - 1) % order.length]);
+      } else if (actions & ACTION_MISSION_NEXT) {
+        const order = ['day', 'night', 'race'];
+        pickMission(order[(order.indexOf(selectedMission) + 1) % order.length]);
+      }
     }
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) startGame();
     else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
@@ -150,6 +162,9 @@ function runGame() {
     }
     if (events & EVENT_FUEL_LOW) sound.fuelLow();
     if (events & EVENT_LANDED) {
+      sound.landed();
+      endGame();
+    } else if (events & EVENT_FINISHED) {
       sound.landed();
       endGame();
     } else if (events & EVENT_CRASH) {
@@ -184,7 +199,7 @@ function runGame() {
     }
   });
 
-  announce(`${GAME_NAME}. Two missions: Day Sortie and Night Mail. Pick one with 1, 2 or the arrow keys, then press Space or click to start.`);
+  announce(`${GAME_NAME}. Three missions: Day Sortie, Night Mail and Canyon Race. Pick one with 1, 2, 3 or the arrow keys, then press Space or click to start.`);
   requestAnimationFrame(frame);
 }
 

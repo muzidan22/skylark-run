@@ -59,6 +59,30 @@ export const NIGHT_RINGS = [
   { x: -30, z: 5400, alt: 200, radius: 55 },
 ];
 
+/**
+ * Canyon Race's eight rings: a timed slalom low along the river valley.
+ * `dx` is the slalom offset from the river's centre line at that z — the
+ * world resolves the real x at mission start, so the rings always sit over
+ * the river. Altitudes are low (70–105 m) so the slalom reads in the valley.
+ */
+export const RACE_RINGS = [
+  { z: 900, alt: 80, dx: -70, radius: 55 },
+  { z: 1700, alt: 95, dx: 70, radius: 55 },
+  { z: 2500, alt: 70, dx: -70, radius: 55 },
+  { z: 3300, alt: 105, dx: 70, radius: 55 },
+  { z: 4100, alt: 75, dx: -70, radius: 55 },
+  { z: 4900, alt: 100, dx: 70, radius: 55 },
+  { z: 5700, alt: 70, dx: -70, radius: 55 },
+  { z: 6500, alt: 90, dx: 70, radius: 55 },
+];
+
+/** Canyon Race: seconds on the countdown when the race starts, and the
+ * points each second left on the clock is worth at the finish ring. The
+ * limit is tuned to the autopilot: it finishes the course in ~31 s, so a
+ * 40 s clock leaves a small margin — the race is a race, not a tour. */
+export const RACE_TIME_LIMIT = 40;
+export const RACE_TIME_BONUS = 20;
+
 export const RING_POINTS = 500;
 
 /** Runway 1 (take-off) and runway 2 (landing), both flat strips on the island. */
@@ -89,6 +113,14 @@ export const MISSIONS = {
     endTitle: 'MAIL DELIVERED',
     endLine: `Pilot ${CALLSIGN} delivered the mail to ${ISLAND} by moonlight.`,
   },
+  race: {
+    id: 'race',
+    name: 'Canyon Race',
+    rings: RACE_RINGS,
+    goal: 'Race the river valley: 8 low rings against the clock — beat the countdown to the finish ring.',
+    endTitle: 'RACE COMPLETE',
+    endLine: `Pilot ${CALLSIGN} flew the canyon against the clock.`,
+  },
 };
 
 export const PALETTE = {
@@ -96,6 +128,7 @@ export const PALETTE = {
   skyTop: '#2f6fb8',
   skyMid: '#7fb2e0',
   skyLow: '#cfe6f2',
+  skyHorizon: '#e8f4fa',
   sun: '#ffe9a8',
   moon: '#f4ecd8',
   star: '#ffffff',
@@ -143,6 +176,7 @@ export const NIGHT_PALETTE = {
   skyTop: '#050914',
   skyMid: '#0c1530',
   skyLow: '#1e2c50',
+  skyHorizon: '#0a1226',
   sun: '#f4ecd8',
   moon: '#f4ecd8',
   star: '#dfe8ff',
@@ -176,6 +210,52 @@ export const NIGHT_PALETTE = {
   fighterDark: '#39434f',
   fighterOrange: '#ff8c2e',
   canopyGlass: '#2fa8c8',
+  hudCyan: '#2ee6d2',
+  hudCyanDim: 'rgba(46, 230, 210, 0.45)',
+};
+
+/** Canyon Race's palette: the same keys, warmed to dusk — an orange low
+ * sun, a purple-to-amber sky, warm fields and a dusk-blue river, so the
+ * third mission reads as a different time of day at a glance. */
+export const DUSK_PALETTE = {
+  backdrop: '#1a1024',
+  skyTop: '#2e2a5e',
+  skyMid: '#c96a3a',
+  skyLow: '#f2a65e',
+  skyHorizon: '#ffb36b',
+  sun: '#ff9a3c',
+  moon: '#f4ecd8',
+  star: '#dfe8ff',
+  mountainFar: '#4a3550',
+  mountainNear: '#3d2f42',
+  fieldA: '#8a7a4a',
+  fieldB: '#a87a3e',
+  fieldC: '#7a6a3a',
+  fieldD: '#c29a4a',
+  river: '#4a6a9a',
+  townRoof: '#7a3a2a',
+  townWall: '#c8a888',
+  runway: '#3a3f47',
+  runwayLine: '#f2f2e8',
+  ringNext: '#ffc93c',
+  ringDone: '#58d68d',
+  ringLater: '#c9a86a',
+  panel: '#141a26',
+  panelEdge: '#2c3648',
+  gaugeFace: '#0d1522',
+  litAmber: '#ffb347',
+  litCyan: '#5fd4e6',
+  litGreen: '#7ee787',
+  litRed: '#ff6b5e',
+  text: '#eef3f7',
+  muted: '#c9b49a',
+  aircraftTop: '#e8eef4',
+  aircraftBelly: '#c25a3a',
+  aircraftTrim: '#2f6fb8',
+  fighterTop: '#93a7ba',
+  fighterDark: '#4c5e70',
+  fighterOrange: '#ff8c2e',
+  canopyGlass: '#35b6d9',
   hudCyan: '#2ee6d2',
   hudCyanDim: 'rgba(46, 230, 210, 0.45)',
 };

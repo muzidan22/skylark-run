@@ -5,7 +5,7 @@
 // around the next ring — the ring's screen position comes from the 3D
 // camera's projection, passed in as `proj`.
 // The 1280x720 playfield is scaled to fit the window and centred.
-import { CALLSIGN, FIELD, FONT, GAME_NAME, ISLAND, KNOTS_PER_SPEED, LIVES, MISSIONS, NIGHT_PALETTE, PALETTE } from './config.js';
+import { CALLSIGN, DUSK_PALETTE, FIELD, FONT, GAME_NAME, ISLAND, KNOTS_PER_SPEED, LIVES, MISSIONS, NIGHT_PALETTE, PALETTE } from './config.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -325,11 +325,13 @@ export function createRenderer(canvas) {
     // end panel has its own words and must not fight this one (v1 showed both).
     if (screen === SCREEN_PLAY) {
       const night = state.mission === 'night';
+      const race = state.mission === 'race';
       const mission = state.phase === 'land'
         ? (night ? 'LAND ON SOUTH STRIP — runway lights on, touch down gently'
           : 'LAND ON SOUTH STRIP — slow down, line up, touch down gently')
-        : (night ? `RING ${Math.min(state.ringIndex + 1, state.rings.length)} OF ${state.rings.length} — night mail: fly the glowing ring`
-          : `RING ${Math.min(state.ringIndex + 1, state.rings.length)} OF ${state.rings.length} — fly through the gold ring`);
+        : (race ? `RACE — RING ${Math.min(state.ringIndex + 1, state.rings.length)} OF ${state.rings.length} — canyon slalom, beat the clock`
+          : (night ? `RING ${Math.min(state.ringIndex + 1, state.rings.length)} OF ${state.rings.length} — night mail: fly the glowing ring`
+            : `RING ${Math.min(state.ringIndex + 1, state.rings.length)} OF ${state.rings.length} — fly through the gold ring`));
       context.fillStyle = 'rgba(6, 18, 24, 0.5)';
       context.fillRect(CENTRE_X - 400, 68, 800, 56);
       cornerBrackets(CENTRE_X - 400, 68, 800, 56, P.hudCyan, 12);
@@ -339,7 +341,15 @@ export function createRenderer(canvas) {
         const dx = target.x - plane.x;
         const dz = target.z - plane.z;
         const distance = Math.round(Math.sqrt(dx * dx + dz * dz));
-        plainText(`NEXT RING   ${distance} m   AHEAD`, CENTRE_X, 118, 15, P.hudCyan, 'center');
+        if (race) {
+          // The countdown is the race's key number: it shares the guidance
+          // line with the distance, and turns red in the last 15 seconds.
+          const left = Math.max(0, Math.ceil(state.timeLeft));
+          const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+          plainText(`TIME LEFT ${clock}   ·   NEXT RING   ${distance} m   AHEAD`, CENTRE_X, 118, 15, left <= 15 ? P.litRed : P.hudCyan, 'center');
+        } else {
+          plainText(`NEXT RING   ${distance} m   AHEAD`, CENTRE_X, 118, 15, P.hudCyan, 'center');
+        }
       }
       drawReticle(state, proj);
     }
@@ -380,7 +390,8 @@ export function createRenderer(canvas) {
   function draw(state, screen, best, proj) {
     const plane = state.plane;
     const night = state.mission === 'night';
-    P = night ? NIGHT_PALETTE : PALETTE;
+    const race = state.mission === 'race';
+    P = night ? NIGHT_PALETTE : race ? DUSK_PALETTE : PALETTE;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, canvas.width, canvas.height);
     context.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
@@ -390,28 +401,29 @@ export function createRenderer(canvas) {
       context.fillRect(0, 0, FIELD.width, 560);
       text(GAME_NAME, CENTRE_X, 112, 72, P.text, 'center');
       text(`${ISLAND}  ·  pilot ${CALLSIGN}`, CENTRE_X, 152, 24, P.litAmber, 'center');
-      // Two missions, side by side: the selected one is lit amber.
+      // Three missions, side by side: the selected one is lit amber.
       const cards = [
-        { id: 'day', x: 190, key: '1', lines: ['Fly 5 gold rings over the island,', 'then land on South Strip.'] },
-        { id: 'night', x: 670, key: '2', lines: ['Deliver the night mail through', '6 glowing rings, then land lit.'] },
+        { id: 'day', x: 60, key: '1', lines: ['Fly 5 gold rings over the island,', 'then land on South Strip.'] },
+        { id: 'night', x: 450, key: '2', lines: ['Deliver the night mail through', '6 glowing rings, then land lit.'] },
+        { id: 'race', x: 840, key: '3', lines: ['Race the river valley through', '8 low rings against the clock.'] },
       ];
       for (const card of cards) {
         const selected = state.mission === card.id;
         const mission = MISSIONS[card.id];
         context.fillStyle = 'rgba(10, 16, 28, 0.85)';
-        context.fillRect(card.x, 196, 420, 150);
+        context.fillRect(card.x, 196, 380, 150);
         context.strokeStyle = selected ? P.litAmber : P.panelEdge;
         context.lineWidth = selected ? 4 : 2;
-        context.strokeRect(card.x, 196, 420, 150);
-        cornerBrackets(card.x, 196, 420, 150, selected ? P.litAmber : P.hudCyan, 14);
-        text(`${card.key} — ${mission.name}`, card.x + 210, 240, 30, selected ? P.litAmber : P.text, 'center');
-        plainText(card.lines[0], card.x + 210, 282, 18, P.text, 'center');
-        plainText(card.lines[1], card.x + 210, 308, 18, P.text, 'center');
-        plainText(selected ? 'SELECTED' : 'press ' + card.key, card.x + 210, 334, 15, selected ? P.litGreen : P.muted, 'center');
+        context.strokeRect(card.x, 196, 380, 150);
+        cornerBrackets(card.x, 196, 380, 150, selected ? P.litAmber : P.hudCyan, 14);
+        text(`${card.key} — ${mission.name}`, card.x + 190, 240, 28, selected ? P.litAmber : P.text, 'center');
+        plainText(card.lines[0], card.x + 190, 282, 17, P.text, 'center');
+        plainText(card.lines[1], card.x + 190, 308, 17, P.text, 'center');
+        plainText(selected ? 'SELECTED' : 'press ' + card.key, card.x + 190, 334, 15, selected ? P.litGreen : P.muted, 'center');
       }
       plainText('Fuel is limited — a fast, level flight sips it; full throttle drinks it.', CENTRE_X, 384, 20, P.muted, 'center');
       plainText('↑ ↓ pitch    ← → bank & turn    W / S throttle    P pause    M mute', CENTRE_X, 420, 20, P.text, 'center');
-      plainText('← → choose a mission    1 day    2 night    SPACE or click to fly', CENTRE_X, 452, 20, P.text, 'center');
+      plainText('← → choose a mission    1 day    2 night    3 race    SPACE or click to fly', CENTRE_X, 452, 20, P.text, 'center');
       if (best > 0) text(`Best score ${best}`, CENTRE_X, 498, 24, P.litGreen, 'center');
       return;
     }
@@ -420,7 +432,15 @@ export function createRenderer(canvas) {
       drawPanel('Paused', ['The island will wait for you.'], 'Press P or click to resume');
     } else if (screen === SCREEN_OVER) {
       const mission = MISSIONS[state.mission] || MISSIONS.day;
-      if (state.landed) {
+      if (state.finished) {
+        // Canyon Race: no landing, so the panel reports the clock instead.
+        drawPanel(mission.endTitle, [
+          `Score ${state.score}   ·   Best ${Math.max(best, state.score)}`,
+          `Rings cleared ${state.ringsCleared} of ${state.rings.length}   ·   Time left ${Math.round(state.timeLeft)} s`,
+          `Time bonus +${state.timeBonus}`,
+          mission.endLine,
+        ], 'Press SPACE or click to fly again', P.litGreen);
+      } else if (state.landed) {
         drawPanel(mission.endTitle, [
           `Score ${state.score}   ·   Best ${Math.max(best, state.score)}`,
           `Rings cleared ${state.ringsCleared} of ${state.rings.length}   ·   Fuel left ${Math.round(plane.fuel)} L`,

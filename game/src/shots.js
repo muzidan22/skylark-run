@@ -9,11 +9,22 @@
 // (Night Mail on final approach to the lit runway), night-end (Night Mail
 // flown to a landing).
 import { STEP } from './config.js';
-import { EVENT_LANDED, EVENT_OVER } from './world.js';
+import { EVENT_FINISHED, EVENT_LANDED, EVENT_OVER } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 3;
-const PLAY_SECONDS = 16;
+const PLAY_SECONDS = 12;
+// The day shot is staged at 12 s: the plane is ~1.8 km up the island, ring
+// R2 big and centred 314 m ahead, the "Ring 1 of 5" message has expired, and
+// the west coast — beach, turquoise sea, town, trees, river — reads on both
+// sides of the frame. At 10 s the +500 message still overlaps the ring and
+// R2 is 674 m out; at 14 s the +500 message is back up and R3 is 980 m out
+// and off-centre. Shot timing only; the mission itself is unchanged.
+// The race shot is staged at 14 s: the plane has taken off and is ~2.5 km
+// down the valley, a low ring ahead with the canyon walls and the low sun
+// in frame. Earlier and the plane is still climbing out of North Strip;
+// later and the rings are behind it. Shot timing only.
+const RACE_SECONDS = 14;
 // The night shot is staged earlier than the day one: at 16 s the plane is
 // only ~236 m from ring R3, so the ring fills the frame and hides the
 // terrain. At 12 s it has just passed R2 — the green ring fills the frame
@@ -41,6 +52,8 @@ function wrapAngle(angle) {
 export function autopilot(state, world) {
   const plane = state.plane;
   const target = world.currentTarget();
+  // No target: the race is finished (or the sortie is over) — hold level.
+  if (!target) return { pitch: 0, bank: 0, throttleSet: 0.4 };
 
   // Landing leg: aim at a point beyond the strip so the heading never flips
   // when the plane crosses it, and descend on a gentle slope to the threshold.
@@ -113,7 +126,9 @@ export function autopilot(state, world) {
 
   // Altitude to aim for: the ring's height.
   const wantAlt = target.alt;
-  const throttle = 0.72;
+  // The race is flown fast: 0.88 throttle against the clock, against 0.72
+  // for the two ring-then-land missions.
+  const throttle = state.mission === 'race' ? 0.88 : 0.72;
   // Take-off: hold the runway, then pull up once the speed is there.
   if (plane.alt < 1 && plane.speed < 70) {
     return { pitch: 0, bank: 0, throttleSet: 1 };
@@ -126,14 +141,36 @@ export function autopilot(state, world) {
 /**
  * Set `world` to the named scene and return the screen to draw over it and
  * the best score to show. Night scenes switch the world to the Night Mail
- * mission first, so the rings, the goal and the light all change with it.
+ * mission first, race scenes to Canyon Race, so the rings, the goal and the
+ * light all change with it.
  */
 export function stageShot(name, world) {
   const night = name === 'night' || name === 'night-land' || name === 'night-end';
-  world.setMission(night ? 'night' : 'day');
+  const race = name === 'race' || name === 'race-end';
+  world.setMission(race ? 'race' : night ? 'night' : 'day');
   if (name === 'start') {
     for (let i = 0; i < START_SECONDS / STEP; i += 1) world.step(STEP, { pitch: 0, bank: 0, throttle: 0 }, true);
     return { screen: SCREEN_TITLE, best: 0 };
+  }
+  if (name === 'race') {
+    for (let i = 0; i < RACE_SECONDS / STEP; i += 1) {
+      world.step(STEP, autopilot(world.state, world), false);
+    }
+    return { screen: SCREEN_PLAY, best: world.state.score };
+  }
+  if (name === 'race-end') {
+    // Fly the whole race to the finish ring (or out of time / lives).
+    let finished = false;
+    for (let i = 0; i < END_LIMIT_SECONDS / STEP; i += 1) {
+      const events = world.step(STEP, autopilot(world.state, world), false);
+      if (events & EVENT_FINISHED) {
+        finished = true;
+        break;
+      }
+      if (events & EVENT_OVER) break;
+    }
+    const over = world.state.lives === 0 || finished;
+    return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
   }
   if (name === 'play' || name === 'night') {
     const seconds = name === 'night' ? NIGHT_SECONDS : PLAY_SECONDS;

@@ -3,7 +3,7 @@
 // and lives. step() advances one fixed step and returns what happened as bit
 // flags, so the caller can react without the world knowing about screens or
 // sound. Nothing here allocates after createWorld returns.
-import { LANDING_POINTS, LIVES, MISSIONS, PLANE, RING_POINTS, RUNWAYS, RUNWAY_HALF_WIDTH } from './config.js';
+import { LANDING_POINTS, LIVES, MISSIONS, PLANE, RACE_TIME_BONUS, RACE_TIME_LIMIT, RING_POINTS, RUNWAYS, RUNWAY_HALF_WIDTH } from './config.js';
 
 export const EVENT_RING = 1;
 export const EVENT_CRASH = 2;
@@ -11,6 +11,7 @@ export const EVENT_LANDED = 4;
 export const EVENT_OVER = 8;
 export const EVENT_MISSED = 16;
 export const EVENT_FUEL_LOW = 32;
+export const EVENT_FINISHED = 64;
 
 /** A small seeded random number generator (mulberry32): the same seed gives
  * the same island, which is what makes the screenshot scenes repeatable. */
@@ -98,16 +99,27 @@ export function createWorld(random) {
     phase: 'rings', ringIndex: 0, ringsCleared: 0,
     message: '', messageTimer: 0, landed: false, crashed: false,
     fuelWarned: false, verticalSpeed: 0,
+    /** Canyon Race only: seconds left on the countdown, the time bonus
+     * earned at the finish ring, and whether the race is done. */
+    timeLeft: 0, timeBonus: 0, finished: false,
   };
 
-  /** Switch mission (day sortie or night mail) and reset the sortie. The
-   * ring set belongs to the mission, so the route, the count and the goal
-   * all change with it. */
+  /** Switch mission (day sortie, night mail or canyon race) and reset the
+   * sortie. The ring set belongs to the mission, so the route, the count
+   * and the goal all change with it. Race rings sit over the river: their
+   * x is the river's centre line at that z plus the slalom offset. */
   function setMission(missionId) {
     const mission = MISSIONS[missionId] || MISSIONS.day;
     state.mission = mission.id;
     rings.length = 0;
-    for (const ring of mission.rings) rings.push({ ...ring, passed: false, missed: false });
+    for (const ring of mission.rings) {
+      const resolved = { ...ring };
+      if (mission.id === 'race') resolved.x = riverCentre(ring.z) + (ring.dx || 0);
+      rings.push({ ...resolved, passed: false, missed: false });
+    }
+    state.timeLeft = mission.id === 'race' ? RACE_TIME_LIMIT : 0;
+    state.timeBonus = 0;
+    state.finished = false;
     reset();
   }
 
@@ -139,6 +151,9 @@ export function createWorld(random) {
     state.crashed = false;
     state.fuelWarned = false;
     state.verticalSpeed = 0;
+    state.timeLeft = state.mission === 'race' ? RACE_TIME_LIMIT : 0;
+    state.timeBonus = 0;
+    state.finished = false;
   }
 
   function say(message, seconds) {
@@ -149,6 +164,7 @@ export function createWorld(random) {
   /** The next objective: the next ring, or the landing strip once all rings are done. */
   function currentTarget() {
     if (state.phase === 'land') return { x: 0, z: 7200, alt: 0, runway: true };
+    if (state.phase === 'finished') return null;
     return rings[state.ringIndex];
   }
 
@@ -245,8 +261,18 @@ export function createWorld(random) {
           say(`Ring ${state.ringIndex + 1} of ${rings.length} — +${RING_POINTS}`, 2.5);
           state.ringIndex += 1;
           if (state.ringIndex >= rings.length) {
-            state.phase = 'land';
-            say(state.mission === 'night' ? 'Mail run done — land on the lit South Strip' : 'All rings clear — land on South Strip', 4);
+            if (state.mission === 'race') {
+              // The last ring is the finish: the race ends here, no landing.
+              state.phase = 'finished';
+              state.finished = true;
+              state.timeBonus = Math.round(state.timeLeft) * RACE_TIME_BONUS;
+              state.score += state.timeBonus;
+              events |= EVENT_FINISHED;
+              say(`RACE COMPLETE — time bonus +${state.timeBonus}`, 5);
+            } else {
+              state.phase = 'land';
+              say(state.mission === 'night' ? 'Mail run done — land on the lit South Strip' : 'All rings clear — land on South Strip', 4);
+            }
           }
         } else if (plane.z > ring.z + 90) {
           ring.missed = true;
@@ -254,10 +280,33 @@ export function createWorld(random) {
           say(`Ring ${state.ringIndex + 1} missed — keep flying`, 2.5);
           state.ringIndex += 1;
           if (state.ringIndex >= rings.length) {
-            state.phase = 'land';
-            say('Rings done — land on South Strip', 4);
+            if (state.mission === 'race') {
+              // Flown past the finish ring: the race is over either way.
+              state.phase = 'finished';
+              state.finished = true;
+              state.timeBonus = Math.round(state.timeLeft) * RACE_TIME_BONUS;
+              state.score += state.timeBonus;
+              events |= EVENT_FINISHED;
+              say(`RACE COMPLETE — time bonus +${state.timeBonus}`, 5);
+            } else {
+              state.phase = 'land';
+              say('Rings done — land on South Strip', 4);
+            }
           }
         }
+      }
+    }
+
+    // Canyon Race: the countdown runs while the rings are still ahead, and
+    // it is checked after the ring logic so a finish on the last step still
+    // counts. Out of time with rings left and the sortie is over.
+    if (state.mission === 'race' && state.phase === 'rings') {
+      state.timeLeft -= dt;
+      if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        state.lives = 0;
+        events |= EVENT_OVER;
+        say("TIME'S UP — the canyon wins", 3);
       }
     }
 
